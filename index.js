@@ -21,22 +21,34 @@
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down"></div>
             </div>
             <div class="inline-drawer-content">
-                <p class="st-keepalive-help">开启后会持续尝试保活，没在生成时也运行。持续运行会耗电；安卓省电或回收应用时仍可能中断。</p>
-                <p class="st-keepalive-help">
-                    <label for="rita-tt-android-keepalive-mode">保活方式</label>
-                    <select id="rita-tt-android-keepalive-mode" aria-describedby="rita-tt-android-keepalive-mode-help">
-                        <option value="wav">WAV 循环</option>
-                        <option value="web-audio">Web Audio</option>
-                        <option value="webrtc">本地 WebRTC</option>
-                    </select>
-                </p>
-                <p id="rita-tt-android-keepalive-mode-help" class="st-keepalive-help"></p>
-                <button id="rita-tt-android-keepalive-toggle" class="menu_button" type="button" aria-pressed="false">开启保活</button>
-                <span id="rita-tt-android-keepalive-status" class="st-keepalive-status" role="status">未开启</span>
-                <p class="st-keepalive-help">
-                    <label><input id="rita-tt-stream-refresh" type="checkbox" aria-describedby="rita-tt-stream-refresh-help"> 后台流式刷新</label><br>
-                    <span id="rita-tt-stream-refresh-help">切到后台时，尽快处理 TT 已收到但还没显示的文字。不会加快模型生成，也无法唤醒已挂起的页面。不要和小伴侣的同类功能一起开。</span>
-                </p>
+                <div class="rita-settings">
+                    <div class="rita-run">
+                        <div class="rita-run-copy">
+                            <strong>后台保活</strong>
+                            <span id="rita-tt-android-keepalive-status" class="st-keepalive-status" role="status">未开启</span>
+                        </div>
+                        <button id="rita-tt-android-keepalive-toggle" class="menu_button rita-action" type="button" aria-pressed="false">开启保活</button>
+                    </div>
+                    <div class="rita-option">
+                        <div class="rita-option-line">
+                            <label for="rita-tt-android-keepalive-mode">保活方式</label>
+                            <select id="rita-tt-android-keepalive-mode" aria-describedby="rita-tt-android-keepalive-mode-help">
+                                <option value="wav">WAV 循环</option>
+                                <option value="web-audio">Web Audio</option>
+                                <option value="webrtc">本地 WebRTC</option>
+                            </select>
+                        </div>
+                        <p id="rita-tt-android-keepalive-mode-help" class="st-keepalive-help"></p>
+                        <p class="rita-footnote">不生成时也会运行。持续开启会耗电，安卓省电时仍可能中断。</p>
+                    </div>
+                    <div class="rita-option">
+                        <label class="rita-option-line rita-switch-row">
+                            <span>后台流式刷新</span>
+                            <input id="rita-tt-stream-refresh" type="checkbox" aria-describedby="rita-tt-stream-refresh-help">
+                        </label>
+                        <p id="rita-tt-stream-refresh-help" class="st-keepalive-help">切到后台时，尽快处理已收到的文字。页面被系统挂起后，刷新也会停。</p>
+                    </div>
+                </div>
             </div>
         </div>`;
     settings.appendChild(panel);
@@ -146,7 +158,7 @@
         streamRefresh.disabled = !window.__TAURITAVERN__ || conflict;
         if (streamRefresh.disabled) {
             streamRefresh.checked = false;
-            streamHelp.textContent = conflict ? '检测到小伴侣已接管刷新。若要用 Rita 的版本，请禁用小伴侣扩展后重新打开 TT。' : '后台流式刷新适用于 TauriTavern。';
+            streamHelp.textContent = conflict ? '当前无法启用流式刷新，保活功能不受影响。' : '后台流式刷新适用于 TauriTavern。';
         }
         if (streamRefresh.checked && !undoStreamRefresh) undoStreamRefresh = enableStreamRefresh();
         else if (!streamRefresh.checked && undoStreamRefresh) {

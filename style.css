@@ -30,18 +30,164 @@
     background: rgba(35,125,75,.95);
 }
 
-#rita-tt-android-keepalive .st-keepalive-help {
+#rita-tt-android-keepalive .rita-settings {
+    --rita-line: color-mix(in srgb, currentColor 16%, transparent);
+    --rita-fill: color-mix(in srgb, currentColor 6%, transparent);
+    color: var(--SmartThemeBodyColor, inherit);
+    border: 1px solid var(--rita-line, currentColor);
+    border-radius: 14px;
+    overflow: hidden;
     margin: 6px 0 10px;
-    opacity: .8;
-    line-height: 1.45;
+}
+
+#rita-tt-android-keepalive .rita-run,
+#rita-tt-android-keepalive .rita-option {
+    padding: 12px;
+    min-width: 0;
+}
+
+#rita-tt-android-keepalive .rita-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    background: var(--rita-fill, transparent);
+}
+
+#rita-tt-android-keepalive .rita-run-copy {
+    display: grid;
+    gap: 4px;
+}
+
+#rita-tt-android-keepalive .rita-action {
+    min-height: 44px;
+    padding: 6px 12px;
+    margin: 0;
+    border: 1px solid var(--rita-line, currentColor);
+    border-radius: 9px;
+    color: inherit;
+    background: var(--rita-fill, transparent);
+    font: inherit;
+    white-space: nowrap;
 }
 
 #rita-tt-android-keepalive .st-keepalive-status {
-    display: inline-block;
-    margin-left: 8px;
-    opacity: .8;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: .88em;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
-#rita-tt-android-keepalive .st-keepalive-status.st-keepalive-on {
-    color: #7de39b;
+#rita-tt-android-keepalive .st-keepalive-status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    background: currentColor;
+    opacity: .45;
+    border-radius: 50%;
+}
+
+#rita-tt-android-keepalive .st-keepalive-status.st-keepalive-on::before {
+    background: #35a76b;
+    opacity: 1;
+}
+
+#rita-tt-android-keepalive .rita-option {
+    border-top: 1px solid var(--rita-line, currentColor);
+}
+
+#rita-tt-android-keepalive .rita-option-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 44px;
+    font-weight: 600;
+}
+
+#rita-tt-android-keepalive .rita-option-line select {
+    width: auto;
+    max-width: 62%;
+    min-height: 44px;
+    margin: 0;
+    padding: 4px 8px;
+    border: 1px solid var(--rita-line, currentColor);
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 400;
+    color: inherit;
+    background: var(--rita-fill, transparent);
+}
+
+#rita-tt-android-keepalive .rita-option-line select:disabled {
+    opacity: .85;
+    cursor: default;
+}
+
+#rita-tt-android-keepalive .st-keepalive-help,
+#rita-tt-android-keepalive .rita-footnote {
+    margin: 5px 0 0;
+    font-size: .88em;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+#rita-tt-android-keepalive .rita-footnote {
+    font-size: .82em;
+    opacity: .85;
+}
+
+#rita-tt-android-keepalive .rita-switch-row {
+    cursor: pointer;
+}
+
+#rita-tt-android-keepalive .rita-switch-row input {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 3px;
+    box-sizing: border-box;
+    border: 1px solid var(--rita-line, currentColor);
+    border-radius: 20px;
+    color: inherit;
+    background: var(--rita-fill, transparent);
+    cursor: inherit;
+}
+
+#rita-tt-android-keepalive .rita-switch-row input::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+#rita-tt-android-keepalive .rita-switch-row input:checked {
+    color: #fff;
+    background: #28664a;
+    justify-content: flex-end;
+}
+
+#rita-tt-android-keepalive .rita-switch-row input:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+#rita-tt-android-keepalive :is(button, select, input):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+    #rita-tt-android-keepalive .rita-switch-row input {
+        appearance: auto;
+    }
 }
