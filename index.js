@@ -17,7 +17,7 @@
     panel.innerHTML = `
         <div class="inline-drawer">
             <div class="inline-drawer-toggle inline-drawer-header">
-                <b>Rita 后台保活 · TT 安卓</b>
+                <b>Rita后台保活</b>
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down"></div>
             </div>
             <div class="inline-drawer-content">
@@ -33,6 +33,10 @@
                 <p id="rita-tt-android-keepalive-mode-help" class="st-keepalive-help"></p>
                 <button id="rita-tt-android-keepalive-toggle" class="menu_button" type="button" aria-pressed="false">开启保活</button>
                 <span id="rita-tt-android-keepalive-status" class="st-keepalive-status" role="status">未开启</span>
+                <p class="st-keepalive-help">
+                    <label><input id="rita-tt-stream-refresh" type="checkbox" aria-describedby="rita-tt-stream-refresh-help"> 后台流式刷新</label><br>
+                    <span id="rita-tt-stream-refresh-help">切到后台时，尽快处理 TT 已收到但还没显示的文字。不会加快模型生成，也无法唤醒已挂起的页面。不要和小伴侣的同类功能一起开。</span>
+                </p>
             </div>
         </div>`;
     settings.appendChild(panel);
@@ -51,6 +55,9 @@
     const button = panel.querySelector('#rita-tt-android-keepalive-toggle');
     const status = panel.querySelector('#rita-tt-android-keepalive-status');
     const mode = panel.querySelector('#rita-tt-android-keepalive-mode');
+    const streamRefresh = panel.querySelector('#rita-tt-stream-refresh');
+    const streamHelp = panel.querySelector('#rita-tt-stream-refresh-help');
+    let undoStreamRefresh = null;
     let playback = null;
     let pending = null;
     let waitingForGesture = false;
@@ -64,13 +71,87 @@
     if (['web-audio', 'webrtc'].includes(saved.mode)) mode.value = saved.mode;
     const modeHelp = panel.querySelector('#rita-tt-android-keepalive-mode-help');
     modeHelp.textContent = modeDetails[mode.value];
+    streamRefresh.checked = saved.streamRefresh === true;
     let autoEnabled = typeof saved.autoEnabled === 'boolean' ? saved.autoEnabled : saved.wasEnabled !== false;
 
     function saveSettings() {
         try {
-            localStorage.setItem(panelId, JSON.stringify({ mode: mode.value, autoEnabled }));
+            localStorage.setItem(panelId, JSON.stringify({ mode: mode.value, autoEnabled, streamRefresh: streamRefresh.checked }));
         } catch {
             // The current page can still play audio without saving preferences.
+        }
+    }
+
+    // Adapted with the author's permission from z7371982-ui's Four Tavern Companion.
+    // TT 2.5.0 (342b448): tauri/main/services/ai/generation-stream.js, scheduleFlush.
+    function enableStreamRefresh() {
+        const callbackShape = /^(?:\(\)\s*=>\s*\{\s*flushTimer\s*=\s*null\s*;\s*flushFrames\(\)\s*;?\s*\})$/;
+        const streamModule = /\/tauri\/main\/services\/ai\/generation-stream\.js:\d+/;
+        const previousSchedule = window.setTimeout;
+        const previousCancel = window.clearTimeout;
+        const pendingFlushes = new Map();
+        let enabled = true;
+
+        function promote(handle, run) {
+            queueMicrotask(() => {
+                if (!enabled || !document.hidden || window.__TT_KEEPALIVE_TIMER_PATCH__
+                    || !pendingFlushes.has(handle)) return;
+                previousCancel.call(window, handle);
+                run();
+            });
+        }
+
+        function schedule(callback, delay, ...args) {
+            if (!enabled || delay !== 10 || typeof callback !== 'function'
+                || window.__TT_KEEPALIVE_TIMER_PATCH__
+                || !callbackShape.test(Function.prototype.toString.call(callback))
+                || !streamModule.test(new Error().stack ?? '')) {
+                return previousSchedule.apply(window, arguments);
+            }
+            const run = () => {
+                if (pendingFlushes.delete(handle)) callback.apply(window, args);
+            };
+            const handle = previousSchedule.call(window, run, delay);
+            pendingFlushes.set(handle, run);
+            if (document.hidden) promote(handle, run);
+            return handle;
+        }
+
+        function cancel(handle) {
+            if (typeof handle === 'number' || typeof handle === 'string') pendingFlushes.delete(Number(handle));
+            return previousCancel.apply(window, arguments);
+        }
+
+        function onVisibilityChange() {
+            if (document.hidden) {
+                for (const [handle, run] of pendingFlushes) promote(handle, run);
+            }
+        }
+
+        window.setTimeout = schedule;
+        window.clearTimeout = cancel;
+        document.addEventListener('visibilitychange', onVisibilityChange);
+
+        return () => {
+            enabled = false;
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            // Already scheduled frames keep their original timer when the switch turns off.
+            if (window.setTimeout === schedule) window.setTimeout = previousSchedule;
+            if (window.clearTimeout === cancel) window.clearTimeout = previousCancel;
+        };
+    }
+
+    function updateStreamRefresh() {
+        const conflict = Boolean(window.__TT_KEEPALIVE_TIMER_PATCH__);
+        streamRefresh.disabled = !window.__TAURITAVERN__ || conflict;
+        if (streamRefresh.disabled) {
+            streamRefresh.checked = false;
+            streamHelp.textContent = conflict ? '检测到小伴侣已接管刷新。若要用 Rita 的版本，请禁用小伴侣扩展后重新打开 TT。' : '后台流式刷新适用于 TauriTavern。';
+        }
+        if (streamRefresh.checked && !undoStreamRefresh) undoStreamRefresh = enableStreamRefresh();
+        else if (!streamRefresh.checked && undoStreamRefresh) {
+            undoStreamRefresh();
+            undoStreamRefresh = null;
         }
     }
 
@@ -344,6 +425,11 @@
         saveSettings();
         if (!waitingForGesture) setState('未开启');
     });
+    streamRefresh.addEventListener('change', () => {
+        updateStreamRefresh();
+        saveSettings();
+    });
+    updateStreamRefresh();
     button.addEventListener('click', toggle);
     floatingButton.addEventListener('click', toggle);
     // The original toggle and the Umbrella slot handle their own clicks first.

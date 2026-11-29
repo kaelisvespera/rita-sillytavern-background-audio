@@ -1,4 +1,4 @@
-# Rita 后台保活 · TT 安卓
+# Rita后台保活
 
 面向 TauriTavern 安卓版的后台保活扩展，基于 [Rita 的 SillyTavern 扩展](https://github.com/rita090qwq/rita-sillytavern-background-audio)。
 
@@ -7,7 +7,7 @@
 ## 安装与使用
 
 1. 在 TT 打开「扩展 → 安装扩展」，粘贴 `https://github.com/kaelisvespera/rita-sillytavern-background-audio`。已安装此仓库版本的用户直接在「管理扩展」更新。若装的是 Rita 原仓库的同名版本，先卸载旧扩展再安装。
-2. 在「Rita 后台保活 · TT 安卓」里选择保活方式，再点「开启保活」。想换方式，先关掉当前保活。音频模式显示「音频播放中」、WebRTC 显示「本地 WebRTC 已连接」后，再切换应用。
+2. 在「Rita后台保活」里选择保活方式，再点「开启保活」。想换方式，先关掉当前保活。音频模式显示「音频播放中」、WebRTC 显示「本地 WebRTC 已连接」后，再切换应用。
 3. 也可以用聊天页右下的扬声器按钮开关保活。按钮变绿表示音频正在播放，或 WebRTC 已连接。如果按钮收进了千机伞，展开千机伞就能找到它。
 
 ## 三种方式怎么选
@@ -18,6 +18,10 @@
 
 锁屏、省电设置或系统回收应用都可能让保活中断。三种方式都无法恢复被系统结束的 TT 进程；不用酒馆时建议关闭保活，减少耗电。
 
+## 后台流式刷新
+
+这项功能默认关闭，不受三种保活方式的开关影响。切到别的 App 时，Rita 会尽快处理 TT 已经收到的流式文字。它只针对 TT 2.5.0 的文字缓冲定时器，不影响其他定时器。页面被安卓挂起时，刷新也会停；不建议与小伴侣的同类功能同时开启。
+
 ## 来源与许可
 
-音频保活沿用原作者 Rita 的 [MIT 许可证](LICENSE)。WebRTC 参考[四端酒馆小伴侣](https://github.com/z7371982-ui/tt-background-keepalive-extension)的思路独立实现，不依赖配套 APK 或通知监听，也不改动 TT 的生成逻辑。
+音频保活沿用原作者 Rita 的 [MIT 许可证](LICENSE)。WebRTC 参考[四端酒馆小伴侣](https://github.com/z7371982-ui/tt-background-keepalive-extension)的思路独立实现，不依赖配套 APK 或通知监听，也不改动 TT 的模型请求。后台流式刷新经小伴侣作者授权移植并适配 TT 2.5.0。
