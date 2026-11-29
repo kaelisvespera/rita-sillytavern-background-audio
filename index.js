@@ -25,7 +25,7 @@
                 <p class="st-keepalive-help">
                     <label for="rita-tt-android-keepalive-mode">保活方式</label>
                     <select id="rita-tt-android-keepalive-mode" aria-describedby="rita-tt-android-keepalive-mode-help">
-                        <option value="wav">WAV 循环（默认）</option>
+                        <option value="wav">WAV 循环</option>
                         <option value="web-audio">Web Audio</option>
                         <option value="webrtc">本地 WebRTC</option>
                     </select>
