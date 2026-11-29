@@ -5,6 +5,12 @@
         || document.getElementById('extensions_settings');
     if (!settings || document.getElementById(panelId)) return;
 
+    const modeDetails = {
+        "wav": "用内置播放器循环播放低音量音频，适合先从这个方式试起。有些手机会显示媒体控件，其他 App 播放音频时可能打断它。",
+        "web-audio": "用网页音频引擎播放同一段低音量音频。WAV 在你的手机上容易断时，可以换这个试；首次开启可能需要点一下页面。",
+        "webrtc": "在本机建立连接，不播放声音，也不用装配套 App。需要系统 WebView 支持；连接中断后，回到酒馆会尝试重连。"
+    };
+
     const panel = document.createElement('div');
     panel.id = panelId;
     panel.className = 'extension_container';
@@ -15,15 +21,16 @@
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down"></div>
             </div>
             <div class="inline-drawer-content">
-                <p class="st-keepalive-help">音频模式在回到酒馆时尝试恢复。WebRTC 仅在生成时启动，无需配套 App。</p>
+                <p class="st-keepalive-help">开启后会持续尝试保活，没在生成时也运行。持续运行会耗电；安卓省电或回收应用时仍可能中断。</p>
                 <p class="st-keepalive-help">
                     <label for="rita-tt-android-keepalive-mode">保活方式</label>
-                    <select id="rita-tt-android-keepalive-mode">
+                    <select id="rita-tt-android-keepalive-mode" aria-describedby="rita-tt-android-keepalive-mode-help">
                         <option value="wav">WAV 循环（默认）</option>
-                        <option value="web-audio">Web Audio（实验）</option>
-                        <option value="webrtc">本地 WebRTC（仅生成时）</option>
+                        <option value="web-audio">Web Audio</option>
+                        <option value="webrtc">本地 WebRTC</option>
                     </select>
                 </p>
+                <p id="rita-tt-android-keepalive-mode-help" class="st-keepalive-help"></p>
                 <button id="rita-tt-android-keepalive-toggle" class="menu_button" type="button" aria-pressed="false">开启保活</button>
                 <span id="rita-tt-android-keepalive-status" class="st-keepalive-status" role="status">未开启</span>
             </div>
@@ -55,6 +62,8 @@
         // Storage can be unavailable in private or embedded contexts.
     }
     if (['web-audio', 'webrtc'].includes(saved.mode)) mode.value = saved.mode;
+    const modeHelp = panel.querySelector('#rita-tt-android-keepalive-mode-help');
+    modeHelp.textContent = modeDetails[mode.value];
     let autoEnabled = typeof saved.autoEnabled === 'boolean' ? saved.autoEnabled : saved.wasEnabled !== false;
 
     function saveSettings() {
@@ -200,18 +209,17 @@
     }
 
     function startWebRtcMode() {
-        const { eventSource, event_types: events } = globalThis.SillyTavern?.getContext?.() ?? {};
-        if (typeof RTCPeerConnection !== 'function' || !eventSource?.on || !eventSource?.removeListener
-            || !events?.GENERATION_STARTED || !events?.GENERATION_ENDED || !events?.GENERATION_STOPPED) {
-            setState('当前环境不支持本地 WebRTC 保活，请选择音频模式。');
+        if (typeof RTCPeerConnection !== 'function') {
+            setState('当前环境不支持本地 WebRTC，请选择音频模式。');
             return;
         }
 
         let session = null;
         const current = {
-            dispose() {
-                for (const [event, handler] of listeners) eventSource.removeListener(event, handler);
-                closeConnection();
+            dispose: closeConnection,
+            resume() {
+                if (session?.peers.some(peer => peer.connectionState === 'disconnected')) closeConnection();
+                if (!session) void connect();
             },
         };
 
@@ -224,19 +232,14 @@
             for (const peer of previous.peers) peer.close();
         }
 
-        function end() {
-            closeConnection();
-            if (playback === current) setState('已开启，等待生成。');
-        }
-
-        async function startGeneration(_type, _options, dryRun) {
-            if (dryRun || playback !== current || session) return;
+        async function connect() {
+            if (playback !== current || session) return;
             const attempt = { peers: [], timeout: undefined };
             session = attempt;
             function failed() {
                 if (session !== attempt) return;
                 closeConnection();
-                setState('WebRTC 未连通，下次生成再试。');
+                setState('WebRTC 已断开，回到酒馆时会尝试重连。');
             }
             try {
                 setState('正在建立本地 WebRTC…');
@@ -272,7 +275,7 @@
                     };
                     clearTimeout(attempt.timeout);
                     attempt.pulse = setInterval(pulse, 15000);
-                    setState('本地 WebRTC 已连接（生成中）', true);
+                    setState('本地 WebRTC 已连接', true);
                 };
                 channel.onclose = failed;
                 channel.onerror = failed;
@@ -293,14 +296,8 @@
             }
         }
 
-        const listeners = [
-            [events.GENERATION_STARTED, (...args) => { void startGeneration(...args); }],
-            [events.GENERATION_ENDED, end],
-            [events.GENERATION_STOPPED, end],
-        ];
         playback = current;
-        for (const [event, handler] of listeners) eventSource.on(event, handler);
-        setState('已开启，等待生成。');
+        current.resume();
     }
 
     function start(automatic = false) {
@@ -337,10 +334,13 @@
     }
 
     function resumeOnReturn() {
-        if (mode.value !== 'webrtc' && document.visibilityState === 'visible') void play();
+        if (document.visibilityState !== 'visible') return;
+        if (mode.value === 'webrtc') playback?.resume();
+        else void play();
     }
 
     mode.addEventListener('change', () => {
+        modeHelp.textContent = modeDetails[mode.value];
         saveSettings();
         if (!waitingForGesture) setState('未开启');
     });
