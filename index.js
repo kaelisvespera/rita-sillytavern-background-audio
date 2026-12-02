@@ -95,7 +95,7 @@
     }
 
     // Adapted with the author's permission from z7371982-ui's Four Tavern Companion.
-    // TT 2.5.0 (342b448): tauri/main/services/ai/generation-stream.js, scheduleFlush.
+    // TT 2.5.0 / 2.5.1: tauri/main/services/ai/generation-stream.js, scheduleFlush.
     function enableStreamRefresh() {
         const callbackShape = /^(?:\(\)\s*=>\s*\{\s*flushTimer\s*=\s*null\s*;\s*flushFrames\(\)\s*;?\s*\})$/;
         const streamModule = /\/tauri\/main\/services\/ai\/generation-stream\.js:\d+/;
@@ -169,14 +169,16 @@
 
     function setState(message, playing = false) {
         const enabled = playback !== null;
-        mode.disabled = enabled;
-        button.textContent = enabled ? '关闭保活' : '开启保活';
-        button.setAttribute('aria-pressed', String(enabled));
-        floatingButton.setAttribute('aria-pressed', String(enabled));
+        if (mode.disabled !== enabled) {
+            mode.disabled = enabled;
+            button.textContent = enabled ? '关闭保活' : '开启保活';
+            button.setAttribute('aria-pressed', String(enabled));
+            floatingButton.setAttribute('aria-pressed', String(enabled));
+            floatingIcon.classList.toggle('fa-volume-high', enabled);
+            floatingIcon.classList.toggle('fa-volume-xmark', !enabled);
+        }
         floatingButton.classList.toggle('st-keepalive-on', playing);
-        floatingIcon.classList.toggle('fa-volume-high', enabled);
-        floatingIcon.classList.toggle('fa-volume-xmark', !enabled);
-        status.textContent = message;
+        if (status.textContent !== message) status.textContent = message;
         status.classList.toggle('st-keepalive-on', playing);
     }
 
@@ -237,19 +239,15 @@
             isPlaying: () => source !== null && context.state === 'running',
             async play(onContextResumed) {
                 // Request resume in the original click before loading any assets.
-                const resume = context.resume().then(onContextResumed);
-                if (source) {
-                    await resume;
-                    return;
-                }
+                await context.resume();
+                onContextResumed?.();
+                if (source || loading.signal.aborted) return;
 
-                const decode = fetch(audioUrl, { signal: loading.signal })
-                    .then(response => {
-                        if (!response.ok) throw new Error('Keepalive audio could not be loaded');
-                        return response.arrayBuffer();
-                    })
-                    .then(bytes => context.decodeAudioData(bytes));
-                const [, buffer] = await Promise.all([resume, decode]);
+                const response = await fetch(audioUrl, { signal: loading.signal });
+                if (!response.ok) throw new Error('Keepalive audio could not be loaded');
+                const bytes = await response.arrayBuffer();
+                if (loading.signal.aborted) return;
+                const buffer = await context.decodeAudioData(bytes);
                 if (loading.signal.aborted) return;
 
                 const loop = context.createBufferSource();
@@ -321,6 +319,7 @@
             session = null;
             if (!previous) return;
             clearTimeout(previous.timeout);
+            if (previous.updatePulse) document.removeEventListener('visibilitychange', previous.updatePulse);
             clearInterval(previous.pulse);
             for (const peer of previous.peers) peer.close();
         }
@@ -367,7 +366,16 @@
                         }
                     };
                     clearTimeout(attempt.timeout);
-                    attempt.pulse = setInterval(pulse, 15000);
+                    attempt.updatePulse = () => {
+                        if (document.hidden) {
+                            attempt.pulse ??= setInterval(pulse, 15000);
+                        } else if (attempt.pulse !== undefined) {
+                            clearInterval(attempt.pulse);
+                            attempt.pulse = undefined;
+                        }
+                    };
+                    document.addEventListener('visibilitychange', attempt.updatePulse);
+                    attempt.updatePulse();
                     setState('本地 WebRTC 已连接', true);
                 };
                 channel.onclose = failed;
