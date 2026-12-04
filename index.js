@@ -39,7 +39,17 @@
                             </select>
                         </div>
                         <p id="rita-tt-android-keepalive-mode-help" class="st-keepalive-help"></p>
-                        <p class="rita-footnote">不生成时也会运行。持续开启会耗电，安卓省电时仍可能中断。</p>
+                        <p class="rita-footnote">持续开启会耗电，安卓省电时仍可能中断。</p>
+                    </div>
+                    <div class="rita-option">
+                        <div class="rita-option-line">
+                            <label for="rita-tt-keepalive-trigger">运行时机</label>
+                            <select id="rita-tt-keepalive-trigger" aria-describedby="rita-tt-keepalive-trigger-help">
+                                <option value="always">常驻</option>
+                                <option value="generation">仅生成时</option>
+                            </select>
+                        </div>
+                        <p id="rita-tt-keepalive-trigger-help" class="st-keepalive-help">仅生成时跟随 TT 聊天，结束后 20 秒回到待命。</p>
                     </div>
                     <div class="rita-option">
                         <label class="rita-option-line rita-switch-row">
@@ -47,6 +57,10 @@
                             <input id="rita-tt-stream-refresh" type="checkbox" aria-describedby="rita-tt-stream-refresh-help">
                         </label>
                         <p id="rita-tt-stream-refresh-help" class="st-keepalive-help">切到后台时，尽快处理已收到的文字。页面被系统挂起后，刷新也会停。</p>
+                    </div>
+                    <div class="rita-option">
+                        <strong>上次后台诊断</strong>
+                        <p id="rita-tt-keepalive-diagnostics" class="st-keepalive-help">暂无记录。开启保活后切到后台即可记录。</p>
                     </div>
                 </div>
             </div>
@@ -67,20 +81,41 @@
     const button = panel.querySelector('#rita-tt-android-keepalive-toggle');
     const status = panel.querySelector('#rita-tt-android-keepalive-status');
     const mode = panel.querySelector('#rita-tt-android-keepalive-mode');
+    const trigger = panel.querySelector('#rita-tt-keepalive-trigger');
+    const diagnostic = panel.querySelector('#rita-tt-keepalive-diagnostics');
     const streamRefresh = panel.querySelector('#rita-tt-stream-refresh');
     const streamHelp = panel.querySelector('#rita-tt-stream-refresh-help');
     let undoStreamRefresh = null;
     let playback = null;
     let pending = null;
     let waitingForGesture = false;
+    let retryTimer;
+    let generationObserver;
+    let generationActive = false;
+    let idleTimer;
+    let idleDeadline = 0;
+    const standbyMessage = '待命，开始生成时自动保活。';
+    const diagnosticKey = `${panelId}-diagnostics`;
+    let background = null;
+    let probeTimer;
+    let lastBackground = null;
 
-    let saved = {};
-    try {
-        saved = JSON.parse(localStorage.getItem(panelId)) || {};
-    } catch {
-        // Storage can be unavailable in private or embedded contexts.
+    function readSettings(key) {
+        try {
+            return JSON.parse(localStorage.getItem(key));
+        } catch {
+            return null;
+        }
     }
+
+    const saved = readSettings(panelId) || {};
     if (['web-audio', 'webrtc'].includes(saved.mode)) mode.value = saved.mode;
+    trigger.disabled = !window.__TAURITAVERN__;
+    if (trigger.disabled) {
+        panel.querySelector('#rita-tt-keepalive-trigger-help').textContent = '仅生成时适用于 TauriTavern 聊天。';
+    } else if (saved.trigger === 'generation') {
+        trigger.value = 'generation';
+    }
     const modeHelp = panel.querySelector('#rita-tt-android-keepalive-mode-help');
     modeHelp.textContent = modeDetails[mode.value];
     streamRefresh.checked = saved.streamRefresh === true;
@@ -88,10 +123,52 @@
 
     function saveSettings() {
         try {
-            localStorage.setItem(panelId, JSON.stringify({ mode: mode.value, autoEnabled, streamRefresh: streamRefresh.checked }));
+            localStorage.setItem(panelId, JSON.stringify({
+                mode: mode.value, autoEnabled, trigger: trigger.value, streamRefresh: streamRefresh.checked,
+            }));
         } catch {
             // The current page can still play audio without saving preferences.
         }
+    }
+
+    function saveDiagnostic() {
+        try {
+            localStorage.setItem(diagnosticKey, JSON.stringify(lastBackground));
+        } catch {
+            // The current page can still display the record.
+        }
+    }
+
+    function showDiagnostic() {
+        const report = lastBackground;
+        if (!Number.isFinite(report?.hiddenAt) || typeof report.status !== 'string') return;
+
+        const time = new Date(report.hiddenAt).toLocaleString();
+        const duration = report.returnedAt
+            ? `后台 ${Math.max(0, Math.round((report.returnedAt - report.hiddenAt) / 1000))} 秒`
+            : '未记录返回';
+        const sample = Number.isFinite(report.delay) ? ` · 探针延迟 ${(report.delay / 1000).toFixed(1)} 秒` : '';
+        const retry = report.retry ? ` · 音频短重试${report.retry}` : '';
+        diagnostic.textContent = `${time} · ${report.mode} · ${duration} · 最后状态 ${report.status}${sample}${retry}`;
+    }
+
+    function scheduleProbe() {
+        if (!background || !playback || probeTimer !== undefined || background.delay !== undefined) return;
+        const report = background;
+        const expected = performance.now() + 15000;
+        probeTimer = setTimeout(() => {
+            probeTimer = undefined;
+            if (report !== background || !document.hidden) return;
+            report.delay = Math.max(0, Math.round(performance.now() - expected));
+            saveDiagnostic();
+        }, 15000);
+    }
+
+    function clearBackgroundTimers() {
+        clearTimeout(probeTimer);
+        clearTimeout(retryTimer);
+        probeTimer = undefined;
+        retryTimer = undefined;
     }
 
     // Adapted with the author's permission from z7371982-ui's Four Tavern Companion.
@@ -168,9 +245,9 @@
     }
 
     function setState(message, playing = false) {
-        const enabled = playback !== null;
-        if (mode.disabled !== enabled) {
-            mode.disabled = enabled;
+        const enabled = playback !== null || (autoEnabled && trigger.value === 'generation');
+        if (mode.disabled !== (playback !== null)) mode.disabled = playback !== null;
+        if (button.getAttribute('aria-pressed') !== String(enabled)) {
             button.textContent = enabled ? '关闭保活' : '开启保活';
             button.setAttribute('aria-pressed', String(enabled));
             floatingButton.setAttribute('aria-pressed', String(enabled));
@@ -178,29 +255,68 @@
             floatingIcon.classList.toggle('fa-volume-xmark', !enabled);
         }
         floatingButton.classList.toggle('st-keepalive-on', playing);
-        if (status.textContent !== message) status.textContent = message;
+        if (status.textContent !== message) {
+            status.textContent = message;
+            if (background) {
+                background.status = message;
+                saveDiagnostic();
+                scheduleProbe();
+            }
+        }
         status.classList.toggle('st-keepalive-on', playing);
     }
 
-    function stop(message = '未开启') {
+    function setWaitingForGesture(waiting) {
+        if (waitingForGesture === waiting) return;
+        waitingForGesture = waiting;
+        if (waiting) document.addEventListener('click', retryOnGesture);
+        else document.removeEventListener('click', retryOnGesture);
+    }
+
+    function retryOnGesture(event) {
+        if (!event.isTrusted) return;
+        if (idleDeadline && Date.now() >= idleDeadline) finishIdle();
+        if (waitingForGesture) start();
+    }
+
+    function stop(message = '未开启', waitForGesture = false) {
         const previous = playback;
         playback = null;
+        clearTimeout(pending?.timer);
         pending = null;
-        waitingForGesture = false;
+        setWaitingForGesture(waitForGesture);
+        clearBackgroundTimers();
         previous?.dispose();
         setState(message);
     }
 
-    function waitForGesture() {
-        stop('等待自动播放，请点一下页面或保活按钮。');
-        waitingForGesture = true;
+    function waitForAutoplay() {
+        const message = trigger.value === 'generation'
+            ? '等待自动播放，请点一下页面。'
+            : '等待自动播放，请点一下页面或保活按钮。';
+        stop(message, true);
     }
 
     function syncPlayback(current) {
         if (playback !== current) return;
 
         const playing = current.isPlaying();
+        if (playing) current.hasPlayed = true;
         setState(playing ? '音频播放中' : '音频已暂停，回到酒馆时会尝试恢复。', playing);
+        if (!playing) scheduleAudioRetry(current);
+    }
+
+    function scheduleAudioRetry(current) {
+        if (!document.hidden || !current.hasPlayed || pending || retryTimer !== undefined) return;
+        if (!background) onVisibilityChange();
+        if (!background || background.retry) return;
+
+        retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            if (playback !== current || !document.hidden || !background || current.isPlaying() || pending) return;
+            background.retry = '已尝试';
+            void play(false, true);
+        }, 500);
     }
 
     function createWavPlayback() {
@@ -273,29 +389,43 @@
         return current;
     }
 
-    async function play(automatic = false) {
+    async function play(automatic = false, retry = false) {
         const current = playback;
-        if (!current || pending === current || current.isPlaying()) return;
+        if (!current || pending || current.isPlaying()) return;
 
-        pending = current;
-        setState('正在启动音频…');
+        const attempt = { retry, timer: undefined };
+        pending = attempt;
+        setState(retry ? '正在恢复音频…' : '正在启动音频…');
         // When autoplay is blocked, AudioContext.resume() can stay pending.
-        const timer = automatic && mode.value === 'web-audio' ? setTimeout(() => {
-            if (playback !== current || current.isPlaying()) return;
-            waitForGesture();
+        attempt.timer = automatic && mode.value === 'web-audio' ? setTimeout(() => {
+            if (pending !== attempt || current.isPlaying()) return;
+            waitForAutoplay();
             if (navigator.userActivation?.isActive) start();
         }, 1500) : undefined;
         try {
-            await current.play(() => clearTimeout(timer));
+            await current.play(() => clearTimeout(attempt.timer));
+            if (pending !== attempt) return;
+            if (retry && background && current.isPlaying()) {
+                background.retry = '成功';
+                saveDiagnostic();
+            }
             syncPlayback(current);
         } catch (error) {
-            if (playback === current) {
-                if (automatic && error.name === 'NotAllowedError') waitForGesture();
-                else stop(error.name === 'NotAllowedError' ? '请再次点击开启保活。' : '音频播放失败，请重试。');
+            if (pending !== attempt) return;
+            if (retry) {
+                if (background) {
+                    background.retry = '未恢复';
+                    saveDiagnostic();
+                }
+                syncPlayback(current);
+            } else if (automatic && error.name === 'NotAllowedError') {
+                waitForAutoplay();
+            } else {
+                stop(error.name === 'NotAllowedError' ? '请再次点击开启保活。' : '音频播放失败，请重试。');
             }
         } finally {
-            clearTimeout(timer);
-            if (pending === current) pending = null;
+            clearTimeout(attempt.timer);
+            if (pending === attempt) pending = null;
         }
     }
 
@@ -402,7 +532,7 @@
     }
 
     function start(automatic = false) {
-        waitingForGesture = false;
+        setWaitingForGesture(false);
 
         if (mode.value === 'webrtc') {
             startWebRtcMode();
@@ -428,14 +558,80 @@
     }
 
     function toggle() {
-        autoEnabled = !playback;
+        if (idleDeadline && Date.now() >= idleDeadline) finishIdle();
+        autoEnabled = button.getAttribute('aria-pressed') !== 'true';
         saveSettings();
-        if (autoEnabled) start();
-        else stop();
+        updateActivation(false);
+    }
+
+    function clearIdleTimer() {
+        clearTimeout(idleTimer);
+        idleTimer = undefined;
+        idleDeadline = 0;
+    }
+
+    function finishIdle() {
+        clearIdleTimer();
+        if (!generationActive && document.body.dataset.generating !== 'true') stop(standbyMessage);
+    }
+
+    function syncGeneration(automatic = true) {
+        const active = document.body.dataset.generating === 'true';
+        if (active) {
+            clearIdleTimer();
+            if (!playback && !waitingForGesture) start(automatic);
+        } else if (generationActive) {
+            idleDeadline = Date.now() + 20000;
+            idleTimer = setTimeout(finishIdle, 20000);
+        } else if (!idleDeadline) {
+            stop(standbyMessage);
+        }
+        generationActive = active;
+    }
+
+    function updateActivation(automatic = true) {
+        if (autoEnabled && trigger.value === 'generation') {
+            if (!generationObserver) {
+                // TT 2.5.1 sets this on committed chat generation and clears it on teardown.
+                generationObserver = new MutationObserver(() => syncGeneration());
+                generationObserver.observe(document.body, { attributeFilter: ['data-generating'] });
+            }
+            syncGeneration(automatic);
+        } else {
+            generationObserver?.disconnect();
+            generationObserver = undefined;
+            generationActive = false;
+            clearIdleTimer();
+            if (!autoEnabled) stop();
+            else if (!playback) start(automatic);
+        }
+    }
+
+    function onVisibilityChange() {
+        if (document.hidden) {
+            if (!autoEnabled || background) return;
+            background = lastBackground = {
+                hiddenAt: Date.now(), mode: mode.selectedOptions[0].textContent, status: status.textContent,
+            };
+            saveDiagnostic();
+            scheduleProbe();
+        } else {
+            resumeOnReturn();
+        }
     }
 
     function resumeOnReturn() {
         if (document.visibilityState !== 'visible') return;
+        if (background) {
+            background.returnedAt = Date.now();
+            background = null;
+            clearBackgroundTimers();
+            saveDiagnostic();
+            showDiagnostic();
+        }
+        if (idleDeadline && Date.now() >= idleDeadline) finishIdle();
+        // An unresolved background resume must not block a foreground resume.
+        if (pending?.retry) pending = null;
         if (mode.value === 'webrtc') playback?.resume();
         else void play();
     }
@@ -443,7 +639,14 @@
     mode.addEventListener('change', () => {
         modeHelp.textContent = modeDetails[mode.value];
         saveSettings();
-        if (!waitingForGesture) setState('未开启');
+        if (!waitingForGesture) {
+            if (autoEnabled && trigger.value === 'generation') syncGeneration(false);
+            else setState('未开启');
+        }
+    });
+    trigger.addEventListener('change', () => {
+        saveSettings();
+        updateActivation();
     });
     streamRefresh.addEventListener('change', () => {
         updateStreamRefresh();
@@ -452,16 +655,19 @@
     updateStreamRefresh();
     button.addEventListener('click', toggle);
     floatingButton.addEventListener('click', toggle);
-    // The original toggle and the Umbrella slot handle their own clicks first.
-    document.addEventListener('click', event => {
-        if (waitingForGesture && event.isTrusted) start();
-    });
-    document.addEventListener('visibilitychange', resumeOnReturn);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     document.addEventListener('resume', resumeOnReturn);
     window.addEventListener('pageshow', resumeOnReturn);
     window.addEventListener('focus', resumeOnReturn);
     window.addEventListener('pagehide', (event) => {
-        if (!event.persisted && playback) stop();
+        if (event.persisted) return;
+        background = null;
+        generationObserver?.disconnect();
+        clearIdleTimer();
+        stop();
     });
-    if (autoEnabled) start(true);
+    lastBackground = readSettings(diagnosticKey);
+    showDiagnostic();
+    updateActivation();
+    if (document.hidden) onVisibilityChange();
 })();
