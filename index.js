@@ -1,6 +1,7 @@
 (() => {
     const panelId = 'rita-tt-android-keepalive';
     const audioUrl = new URL('./keepalive.wav', import.meta.url);
+    const ios = window.__TAURITAVERN_HOST__?.platform === 'ios';
     const settings = document.getElementById('extensions_settings2')
         || document.getElementById('extensions_settings');
     if (!settings || document.getElementById(panelId)) return;
@@ -62,6 +63,11 @@
                         <strong>上次后台诊断</strong>
                         <p id="rita-tt-keepalive-diagnostics" class="st-keepalive-help">暂无记录。开启保活后切到后台即可记录。</p>
                     </div>
+                    <details id="rita-version-notes" class="rita-option">
+                        <summary>版本更新说明</summary>
+                        <p class="st-keepalive-help"><strong>1.5.1</strong>　适配 TT iOS 的 WAV 加载和前台音频恢复。Web Audio 恢复卡住时可点页面重试，多轮生成可复用已解码的音频。</p>
+                        <p class="st-keepalive-help"><strong>1.5.0</strong>　新增仅生成时保活、上次后台诊断和音频中断后的短重试。</p>
+                    </details>
                 </div>
             </div>
         </div>`;
@@ -89,6 +95,9 @@
     let playback = null;
     let pending = null;
     let waitingForGesture = false;
+    let wavBlob = null;
+    let decodedAudio = null;
+    let clockTimer;
     let retryTimer;
     let generationObserver;
     let generationActive = false;
@@ -283,6 +292,7 @@
         const previous = playback;
         playback = null;
         clearTimeout(pending?.timer);
+        clearTimeout(clockTimer);
         pending = null;
         setWaitingForGesture(waitForGesture);
         clearBackgroundTimers();
@@ -319,20 +329,42 @@
         }, 500);
     }
 
+    async function fetchWav(signal) {
+        const response = await fetch(audioUrl, { signal });
+        if (!response.ok) throw new Error('Keepalive audio could not be loaded');
+        return response.arrayBuffer();
+    }
+
     function createWavPlayback() {
         const element = document.createElement('audio');
         element.loop = true;
         element.preload = 'auto';
-        element.src = audioUrl.href;
+        if (!ios) element.src = audioUrl.href;
         element.hidden = true;
+        const loading = ios ? new AbortController() : null;
+        let blobUrl;
 
         const current = {
             isPlaying: () => !element.paused,
-            play: () => element.play(),
+            async play() {
+                if (loading && !blobUrl) {
+                    // WKWebView may request media ranges that TT extension assets do not serve.
+                    if (!wavBlob) {
+                        const bytes = await fetchWav(loading.signal);
+                        if (loading.signal.aborted) return;
+                        wavBlob = new Blob([bytes], { type: 'audio/wav' });
+                    }
+                    blobUrl = URL.createObjectURL(wavBlob);
+                    element.src = blobUrl;
+                }
+                await element.play();
+            },
             dispose() {
+                loading?.abort();
                 element.pause();
                 element.removeAttribute('src');
                 element.load();
+                if (blobUrl) URL.revokeObjectURL(blobUrl);
                 element.remove();
             },
         };
@@ -353,18 +385,31 @@
 
         const current = {
             isPlaying: () => source !== null && context.state === 'running',
+            checkClock() {
+                if (!current.isPlaying() || document.hidden) return;
+                clearTimeout(clockTimer);
+                const position = context.currentTime;
+                clockTimer = setTimeout(() => {
+                    if (playback === current && !document.hidden && current.isPlaying()
+                        && context.currentTime === position) waitForAutoplay();
+                }, 750);
+            },
             async play(onContextResumed) {
                 // Request resume in the original click before loading any assets.
                 await context.resume();
+                if (loading.signal.aborted) return;
+                if (context.state !== 'running') throw new DOMException('Audio context is still suspended', 'NotAllowedError');
                 onContextResumed?.();
-                if (source || loading.signal.aborted) return;
+                if (source) return;
 
-                const response = await fetch(audioUrl, { signal: loading.signal });
-                if (!response.ok) throw new Error('Keepalive audio could not be loaded');
-                const bytes = await response.arrayBuffer();
-                if (loading.signal.aborted) return;
-                const buffer = await context.decodeAudioData(bytes);
-                if (loading.signal.aborted) return;
+                let buffer = decodedAudio;
+                if (buffer?.sampleRate !== context.sampleRate) {
+                    const bytes = await fetchWav(loading.signal);
+                    if (loading.signal.aborted) return;
+                    buffer = await context.decodeAudioData(bytes);
+                    if (loading.signal.aborted) return;
+                    decodedAudio = buffer;
+                }
 
                 const loop = context.createBufferSource();
                 loop.buffer = buffer;
@@ -384,6 +429,7 @@
         };
 
         context.addEventListener('statechange', () => {
+            if (playback === current && context.state !== 'running') clearTimeout(clockTimer);
             if (source) syncPlayback(current);
         });
         return current;
@@ -396,11 +442,16 @@
         const attempt = { retry, timer: undefined };
         pending = attempt;
         setState(retry ? '正在恢复音频…' : '正在启动音频…');
-        // When autoplay is blocked, AudioContext.resume() can stay pending.
-        attempt.timer = automatic && mode.value === 'web-audio' ? setTimeout(() => {
-            if (pending !== attempt || current.isPlaying()) return;
+        // WebKit can leave resume pending after an interruption.
+        const webAudio = mode.value === 'web-audio';
+        attempt.timer = !retry && webAudio ? setTimeout(() => {
+            if (pending !== attempt) return;
+            if (current.isPlaying()) {
+                pending = null;
+                syncPlayback(current);
+                return;
+            }
             waitForAutoplay();
-            if (navigator.userActivation?.isActive) start();
         }, 1500) : undefined;
         try {
             await current.play(() => clearTimeout(attempt.timer));
@@ -418,7 +469,7 @@
                     saveDiagnostic();
                 }
                 syncPlayback(current);
-            } else if (automatic && error.name === 'NotAllowedError') {
+            } else if ((automatic || webAudio || ios) && error.name === 'NotAllowedError') {
                 waitForAutoplay();
             } else {
                 stop(error.name === 'NotAllowedError' ? '请再次点击开启保活。' : '音频播放失败，请重试。');
@@ -602,13 +653,17 @@
             generationObserver = undefined;
             generationActive = false;
             clearIdleTimer();
-            if (!autoEnabled) stop();
-            else if (!playback) start(automatic);
+            if (!autoEnabled) {
+                wavBlob = null;
+                decodedAudio = null;
+                stop();
+            } else if (!playback) start(automatic);
         }
     }
 
     function onVisibilityChange() {
         if (document.hidden) {
+            clearTimeout(clockTimer);
             if (!autoEnabled || background) return;
             background = lastBackground = {
                 hiddenAt: Date.now(), mode: mode.selectedOptions[0].textContent, status: status.textContent,
@@ -622,6 +677,7 @@
 
     function resumeOnReturn() {
         if (document.visibilityState !== 'visible') return;
+        const returned = Boolean(background);
         if (background) {
             background.returnedAt = Date.now();
             background = null;
@@ -633,10 +689,20 @@
         // An unresolved background resume must not block a foreground resume.
         if (pending?.retry) pending = null;
         if (mode.value === 'webrtc') playback?.resume();
-        else void play();
+        else {
+            const current = playback;
+            const resumed = play(true);
+            if (ios && returned && current?.checkClock) {
+                void resumed.then(() => {
+                    if (playback === current) current.checkClock();
+                });
+            }
+        }
     }
 
     mode.addEventListener('change', () => {
+        if (mode.value !== 'wav') wavBlob = null;
+        if (mode.value !== 'web-audio') decodedAudio = null;
         modeHelp.textContent = modeDetails[mode.value];
         saveSettings();
         if (!waitingForGesture) {
