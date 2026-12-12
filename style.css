@@ -1,193 +1,205 @@
-#rita-tt-android-keepalive-float {
-    position: fixed;
-    right: 12px;
-    bottom: calc(78px + env(safe-area-inset-bottom));
-    z-index: 100000;
-    display: grid;
-    place-items: center;
+#rita-tt-android-keepalive .rita-pending {
+    margin-inline: auto 10px;
+    font-size: .85em;
+}
+#rita-tt-android-keepalive .rita-pending[hidden],
+#rita-tt-android-keepalive .rita-access [hidden] {
+    display: none;
+}
+#rita-tt-android-keepalive .rita-content {
+    --rk-panel: #f6f9f5;
+    --rk-line: #c6d6cd;
+    --rk-ink: #163a30;
+    --rk-sub: #496258;
+    --rk-field: #fff;
+    --rk-rim: #778d83;
+    --rk-btn: #176048;
+    --rk-on: #fff;
+    --rk-icon: #dcefe4;
+    --rk-error: #af322d;
+    --rk-focus: #11735c;
+}
+@media (prefers-color-scheme: dark) {
+    #rita-tt-android-keepalive .rita-content {
+        --rk-panel: #192b27;
+        --rk-line: #355249;
+        --rk-ink: #eef9f2;
+        --rk-sub: #b5cec2;
+        --rk-field: #10211e;
+        --rk-rim: #789d8f;
+        --rk-btn: #9bdfbd;
+        --rk-on: #0b3026;
+        --rk-icon: #27493c;
+        --rk-error: #ffafa3;
+        --rk-focus: #9bdfbd;
+    }
+}
+#rita-tt-android-keepalive .rita-access {
+    color-scheme: light dark;
     box-sizing: border-box;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 1px solid rgba(255,255,255,.35);
-    border-radius: 50%;
-    color: #fff;
-    background: rgba(30,30,35,.92);
-    box-shadow: 0 2px 10px rgba(0,0,0,.35);
-    font-size: 16px;
-    line-height: 1;
-}
-
-#rita-tt-android-keepalive-float > i {
-    pointer-events: none;
-}
-
-#rita-tt-android-keepalive-float[aria-pressed="true"] {
-    background: rgba(133,89,25,.95);
-}
-
-#rita-tt-android-keepalive-float.st-keepalive-on {
-    background: rgba(35,125,75,.95);
-}
-
-#rita-tt-android-keepalive .rita-settings {
-    --rita-line: color-mix(in srgb, currentColor 16%, transparent);
-    --rita-fill: color-mix(in srgb, currentColor 6%, transparent);
-    color: var(--SmartThemeBodyColor, inherit);
-    border: 1px solid var(--rita-line, currentColor);
-    border-radius: 14px;
-    overflow: hidden;
-    margin: 6px 0 10px;
-}
-
-#rita-tt-android-keepalive .rita-run,
-#rita-tt-android-keepalive .rita-option {
-    padding: 12px;
+    display: block;
+    max-width: 28rem;
     min-width: 0;
-}
-
-#rita-tt-android-keepalive .rita-run {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    background: var(--rita-fill, transparent);
-}
-
-#rita-tt-android-keepalive .rita-run-copy {
-    display: grid;
-    gap: 4px;
-}
-
-#rita-tt-android-keepalive .rita-action {
-    min-height: 44px;
-    padding: 6px 12px;
-    margin: 0;
-    border: 1px solid var(--rita-line, currentColor);
-    border-radius: 9px;
-    color: inherit;
-    background: var(--rita-fill, transparent);
-    font: inherit;
-    white-space: nowrap;
-}
-
-#rita-tt-android-keepalive .st-keepalive-status {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    font-size: .88em;
-    line-height: 1.45;
+    margin: 8px auto 12px;
+    padding: clamp(12px, 4vw, 20px);
+    color: var(--rk-ink);
+    background: var(--rk-panel);
+    border: 1px solid var(--rk-line);
+    border-radius: 16px;
+    font: 15px/1.55 system-ui, sans-serif;
+    text-align: left;
     overflow-wrap: anywhere;
+    text-shadow: none;
 }
-
-#rita-tt-android-keepalive .st-keepalive-status::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    flex: 0 0 6px;
-    background: currentColor;
-    opacity: .45;
-    border-radius: 50%;
+#rita-tt-android-keepalive .rita-access * {
+    box-sizing: border-box;
+    text-shadow: none;
+    box-shadow: none;
 }
-
-#rita-tt-android-keepalive .st-keepalive-status.st-keepalive-on::before {
-    background: #35a76b;
+#rita-tt-android-keepalive .rita-intro {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+#rita-tt-android-keepalive .rita-emblem {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    padding: 3px;
+    color: var(--rk-btn);
+    background: var(--rk-icon);
+    border-radius: 15px;
+}
+#rita-tt-android-keepalive .rita-intro strong {
+    color: inherit;
+    font-size: 20px;
+    line-height: 1.35;
+    font-weight: 700;
+}
+#rita-tt-android-keepalive .rita-access p {
+    color: var(--rk-sub);
+    margin: 3px 0 0;
+    font-size: 14px;
+}
+#rita-tt-android-keepalive .rita-access label[for] {
+    display: block;
+    color: inherit;
+    font-weight: 600;
+    margin: 0 0 6px;
+}
+#rita-tt-android-keepalive .rita-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    align-items: center;
+    color: var(--rk-ink);
+    background: var(--rk-field);
+    border: 1px solid var(--rk-rim);
+    border-radius: 10px;
+}
+#rita-tt-android-keepalive .rita-access button,
+#rita-tt-android-keepalive #rita-password,
+#rita-tt-android-keepalive #rita-lock {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    padding: 0;
+    margin: 0;
+    min-height: 48px;
+    border-radius: 9px;
+}
+#rita-tt-android-keepalive #rita-password {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+    padding: 0 0 0 12px;
+    outline: none;
+    cursor: text;
+    caret-color: var(--rk-btn);
+    -webkit-text-fill-color: currentColor;
+}
+#rita-tt-android-keepalive #rita-password::placeholder {
+    color: var(--rk-sub);
     opacity: 1;
 }
-
-#rita-tt-android-keepalive .rita-option {
-    border-top: 1px solid var(--rita-line, currentColor);
+#rita-tt-android-keepalive #rita-password::-ms-reveal {
+    display: none;
 }
-
-#rita-tt-android-keepalive .rita-option-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: 44px;
-    font-weight: 600;
-}
-
-#rita-tt-android-keepalive .rita-option-line select {
-    width: auto;
-    max-width: 62%;
-    min-height: 44px;
-    margin: 0;
-    padding: 4px 8px;
-    border: 1px solid var(--rita-line, currentColor);
-    border-radius: 8px;
-    font: inherit;
-    font-weight: 400;
-    color: inherit;
-    background: var(--rita-fill, transparent);
-}
-
-#rita-tt-android-keepalive .rita-option-line select:disabled {
-    opacity: .85;
-    cursor: default;
-}
-
-#rita-tt-android-keepalive .st-keepalive-help,
-#rita-tt-android-keepalive .rita-footnote {
-    margin: 5px 0 0;
-    font-size: .88em;
-    line-height: 1.55;
-    overflow-wrap: anywhere;
-}
-
-#rita-tt-android-keepalive .rita-footnote {
-    font-size: .82em;
-    opacity: .85;
-}
-
-#rita-tt-android-keepalive .rita-switch-row {
-    cursor: pointer;
-}
-
-#rita-tt-android-keepalive .rita-switch-row input {
-    -webkit-appearance: none;
-    appearance: none;
-    flex: 0 0 42px;
-    width: 42px;
-    height: 24px;
-    display: inline-flex;
-    align-items: center;
-    margin: 0;
-    padding: 3px;
-    box-sizing: border-box;
-    border: 1px solid var(--rita-line, currentColor);
-    border-radius: 20px;
-    color: inherit;
-    background: var(--rita-fill, transparent);
-    cursor: inherit;
-}
-
-#rita-tt-android-keepalive .rita-switch-row input::before {
-    content: "";
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-#rita-tt-android-keepalive .rita-switch-row input:checked {
-    color: #fff;
-    background: #28664a;
-    justify-content: flex-end;
-}
-
-#rita-tt-android-keepalive .rita-switch-row input:disabled {
-    opacity: .55;
-    cursor: not-allowed;
-}
-
-#rita-tt-android-keepalive :is(button, select, input):focus-visible {
-    outline: 2px solid currentColor;
+#rita-tt-android-keepalive .rita-entry:focus-within,
+#rita-tt-android-keepalive .rita-access :is(button,input[type=checkbox]):focus-visible {
+    outline: 2px solid var(--rk-focus);
     outline-offset: 2px;
 }
-
-@media (forced-colors: active) {
-    #rita-tt-android-keepalive .rita-switch-row input {
-        appearance: auto;
-    }
+#rita-tt-android-keepalive .rita-access .rita-reveal {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    color: var(--rk-sub);
+}
+#rita-tt-android-keepalive .rita-reveal svg {
+    width: 22px;
+    height: 22px;
+}
+#rita-tt-android-keepalive .rita-reveal[aria-pressed=false] .rita-slash {
+    display: none;
+}
+#rita-tt-android-keepalive #rita-error {
+    margin: 8px 0 0;
+    color: var(--rk-error);
+}
+#rita-tt-android-keepalive #rita-error:empty {
+    display: none;
+}
+#rita-tt-android-keepalive .rita-remember {
+    display: flex;
+    gap: 9px;
+    margin: 4px 0 8px;
+    min-height: 48px;
+    font-size: 14px;
+    color: var(--rk-ink);
+    align-items: center;
+    cursor: pointer;
+}
+#rita-tt-android-keepalive .rita-remember input {
+    appearance: auto;
+    flex: 0 0 19px;
+    width: 19px;
+    height: 19px;
+    margin: 0;
+    accent-color: var(--rk-btn);
+}
+#rita-tt-android-keepalive .rita-remember input::before {
+    content: none;
+}
+#rita-tt-android-keepalive .rita-access .rita-unlock {
+    display: block;
+    width: 100%;
+    font-size: 16px;
+    font-weight: 650;
+    background: var(--rk-btn);
+    color: var(--rk-on);
+    padding: 8px 12px;
+}
+#rita-tt-android-keepalive .rita-access button:active {
+    opacity: .82;
+}
+#rita-tt-android-keepalive .rita-access button:disabled {
+    cursor: wait;
+    opacity: .7;
+}
+#rita-tt-android-keepalive .rita-device {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 8px;
+    font-size: .88em;
+}
+#rita-tt-android-keepalive #rita-lock {
+    padding-inline: 4px;
+    text-decoration: underline;
+    text-underline-offset: .2em;
 }
