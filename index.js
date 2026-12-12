@@ -1,8 +1,10 @@
 // Public entry point. The release contains no password or plaintext plugin module.
-const release = {"version":"1.6.0","salt":"ZMvSENjTVdpMoqCH2vP+kA==","hash":"2EMpS6udV+EukEAEiDaS66HyaKPBv2VedSoXtq8qmLI="};
+const release = {"version":"1.7.0","salt":"ZMvSENjTVdpMoqCH2vP+kA==","hash":"5Je/j/YRMOaudcKnIqiL7oDiLaxnA+8lFrDInRYIrGM="};
 const utf8 = new TextEncoder();
 const subtle = globalThis.crypto?.subtle;
 const panelId = 'rita-tt-android-keepalive';
+const accessEntry = {namespace:'rita-sillytavern-background-audio', key:'unlock'};
+let ttStore;
 function unbase64(value) {
     if (Uint8Array.fromBase64) return Uint8Array.fromBase64(value);
     const raw = atob(value);
@@ -54,7 +56,52 @@ async function derive(password) {
 
 class InvalidKey extends Error {}
 class PackageError extends Error {}
-async function loadModule(key) {
+
+async function decrypt(key, part, kind) {
+    try {
+        return await subtle.decrypt({
+            name:'AES-GCM', iv:part.subarray(0,12),
+            additionalData:utf8.encode('rita-keepalive/' + kind + '/v2/' + release.version),
+        }, key, part.subarray(12));
+    } catch (error) {
+        if (error.name === 'OperationError') throw new InvalidKey();
+        throw error;
+    }
+}
+
+async function importAccess(bytes) {
+    try {
+        if (bytes.length !== 32) throw new InvalidKey();
+        return await subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+    } finally {
+        bytes.fill(0);
+    }
+}
+
+async function readSyncKey() {
+    await (window.__TAURITAVERN__?.ready ?? window.__TAURITAVERN_MAIN_READY__);
+    const store = window.__TAURITAVERN__?.api?.extension?.store;
+    if (!store?.tryGetJson || !store.setJson) return;
+    ttStore = store;
+    const {found,value} = await store.tryGetJson(accessEntry);
+    if (!found || value?.locked === true) return;
+    if (value?.v !== 1 || value.salt !== release.salt || typeof value.access !== 'string'
+        || !/^[A-Za-z0-9+/]{43}=$/.test(value.access)) throw new InvalidKey();
+    return importAccess(unbase64(value.access));
+}
+
+// A remembered 1.6 key can open this envelope without exporting the password key.
+async function saveSyncKey(key, wrapped) {
+    const raw = new Uint8Array(await decrypt(key,wrapped,'key'));
+    try {
+        const value = {v:1,salt:release.salt,access:btoa(String.fromCharCode(...raw))};
+        await ttStore.setJson({...accessEntry,value});
+    } finally {
+        raw.fill(0);
+    }
+}
+
+async function loadModule(key, synced = false) {
     let packet;
     try {
         const url = new URL('./rita.package.json', import.meta.url);
@@ -67,19 +114,12 @@ async function loadModule(key) {
     } catch {
         throw new PackageError();
     }
-    let bytes;
-    try {
-        bytes = await subtle.decrypt({
-            name:'AES-GCM', iv:packet.subarray(0,12),
-            additionalData:utf8.encode('rita-keepalive/v1/' + release.version),
-        }, key, packet.subarray(12));
-    } catch (error) {
-        if (error.name === 'OperationError') throw new InvalidKey();
-        throw error;
-    }
+    const wrapped = packet.slice(0,60);
+    const access = synced ? key : await importAccess(new Uint8Array(await decrypt(key,wrapped,'key')));
+    const bytes = await decrypt(access,packet.subarray(60),'module');
     const url = URL.createObjectURL(new Blob([bytes], {type:'text/javascript'}));
     try {
-        return await import(url);
+        return {module:await import(url),wrapped};
     } finally {
         URL.revokeObjectURL(url);
     }
@@ -93,30 +133,59 @@ function message(error, automatic) {
     return '无法启动 Rita。请重新打开酒馆，或检查 WebView 是否支持安全解锁。';
 }
 
-function start(content, module, remembered, storageError = false) {
+function start(content, {module,wrapped}, {localKey, synced = false, notice = ''}) {
     const style = document.createElement('style');
     style.textContent = module.css;
     const host = document.createElement('div');
     const access = document.createElement('div');
     access.className = 'rita-device';
-    access.innerHTML = '<span></span><button type="button" id="rita-lock">忘记本机并锁定</button>';
+    access.innerHTML = '<span aria-live="polite"></span><button type="button" id="rita-lock">忘记本机并锁定</button>';
     const label = access.querySelector('span');
     const lock = access.querySelector('button');
-    label.textContent = remembered ? '已记住本机' : storageError ? '本机无法保存，下次需重新输入。' : '仅本次解锁';
-    if (!remembered) lock.textContent = '锁定插件';
+    label.textContent = notice || (localKey ? '已记住本机' : '仅本次解锁');
+    if (!localKey) lock.textContent = '锁定插件';
+    const sync = document.createElement('button');
+    const hint = document.createElement('p');
+    function showSynced() {
+        synced = true;
+        sync.remove();
+        label.textContent = '已开启 TT 同步解锁';
+        lock.textContent = '清除凭据并锁定';
+        hint.textContent = '同步范围请选「扩展商店」。清除后，已保存的备份仍可解锁。';
+    }
+    if (ttStore && (synced || localKey)) {
+        hint.className = 'rita-sync-note';
+        sync.id = 'rita-enable-sync';
+        sync.type = 'button';
+        sync.textContent = '开启 TT 同步解锁';
+        hint.textContent = '开启后，拿到含凭据备份的人也能使用 Rita。';
+        access.append(sync,hint);
+        if (synced) showSynced();
+        else sync.addEventListener('click',async () => {
+            sync.disabled = lock.disabled = true;
+            try {
+                await saveSyncKey(localKey,wrapped);
+                showSynced();
+            } catch {
+                label.textContent = '凭据未写入 TT，请重试。';
+            } finally {
+                sync.disabled = lock.disabled = false;
+            }
+        });
+    }
     const dispose = module.default(host, unbase64(module.audio));
     content.replaceChildren(style, host, access);
     content.closest('.inline-drawer').querySelector('.rita-pending').hidden = true;
     lock.addEventListener('click', async () => {
-        lock.disabled = true;
+        lock.disabled = sync.disabled = true;
         try {
-            await deviceKey('delete');
+            if (localKey) await deviceKey('delete');
+            // An explicit empty entry propagates on incremental sync as well as mirror sync.
+            if (synced) await ttStore.setJson({...accessEntry,value:{v:1,locked:true}});
         } catch {
-            if (remembered) {
-                label.textContent = '无法清除本机记录，请重试。';
-                lock.disabled = false;
-                return;
-            }
+            label.textContent = '未能清除全部凭据，请重试。';
+            lock.disabled = sync.disabled = false;
+            return;
         }
         dispose();
         showForm(content);
@@ -148,12 +217,21 @@ function showForm(content, warning = '') {
             </div>
             <p id="rita-error" role="alert" aria-atomic="true"></p>
             <label class="rita-remember"><input type="checkbox" checked>记住本机，下次自动解锁</label>
+            ${ttStore ? `<div class="rita-share">
+                <label class="rita-remember"><input id="rita-sync" type="checkbox" checked aria-describedby="rita-sync-warning">随 TT 同步解锁</label>
+                <p id="rita-sync-warning">拿到含凭据备份的人也能使用 Rita。</p>
+            </div>` : ''}
             <button type="submit" class="rita-unlock">解锁 Rita</button>
         </form>`;
     const form = content.querySelector('form');
     const field = form.querySelector('#rita-password');
     const eye = form.querySelector('.rita-reveal');
     const remember = form.querySelector('[type=checkbox]');
+    const sync = form.querySelector('#rita-sync');
+    if (sync) remember.addEventListener('change', () => {
+        sync.disabled = !remember.checked;
+        if (!remember.checked) sync.checked = false;
+    });
     const submit = form.querySelector('[type=submit]');
     const error = form.querySelector('#rita-error');
     error.textContent = warning;
@@ -185,23 +263,35 @@ function showForm(content, warning = '') {
         reveal(false);
         error.textContent = '';
         field.readOnly = eye.disabled = submit.disabled = remember.disabled = true;
+        if (sync) sync.disabled = true;
         submit.textContent = '正在解锁…';
         try {
             const key = await derive(password);
-            const module = await loadModule(key);
+            const loaded = await loadModule(key);
             if (!form.isConnected) return;
             field.value = '';
-            let storageError = false;
+            const state = {};
             try {
-                if (remember.checked) await deviceKey('put',key);
-                else await deviceKey('delete');
+                if (remember.checked) {
+                    await deviceKey('put',key);
+                    state.localKey = key;
+                } else await deviceKey('delete');
             } catch {
-                storageError = true;
+                if (remember.checked) state.notice = '本机无法保存，下次需重新输入。';
             }
-            start(content,module,remember.checked && !storageError,storageError);
+            if (remember.checked && sync?.checked) {
+                try {
+                    await saveSyncKey(key,loaded.wrapped);
+                    state.synced = true;
+                } catch {
+                    state.notice = state.localKey ? '已记住本机，未能保存同步凭据。' : '无法保存凭据，仅本次解锁。';
+                }
+            }
+            start(content,loaded,state);
         } catch (cause) {
             error.textContent = message(cause,false);
             field.readOnly = eye.disabled = submit.disabled = remember.disabled = false;
+            if (sync) sync.disabled = !remember.checked;
             submit.textContent = '解锁 Rita';
             if (cause instanceof InvalidKey) {
                 field.setAttribute('aria-invalid','true');
@@ -227,17 +317,31 @@ async function init() {
     </div>`;
     settings.appendChild(panel);
     const content = panel.querySelector('.rita-content');
-    const saved = subtle && await deviceKey('get').catch(() => null);
-    if (saved?.salt === release.salt && saved.key?.extractable === false) {
+    if (!subtle) return showForm(content);
+    let notice = '';
+    const [saved, shared] = await Promise.all([
+        deviceKey('get').catch(() => null),
+        readSyncKey().catch(cause => {
+            notice = cause instanceof InvalidKey ? '同步凭据已失效。' : '未能读取 TT 同步凭据。';
+        }),
+    ]);
+    const localKey = saved?.salt === release.salt && saved.key?.extractable === false ? saved.key : null;
+    if (shared) {
         try {
-            start(content,await loadModule(saved.key),true);
-            return;
+            return start(content,await loadModule(shared,true),{synced:true,localKey});
         } catch (cause) {
-            showForm(content,message(cause,true));
-            return;
+            if (!(cause instanceof InvalidKey)) return showForm(content,message(cause,true));
+            notice = '同步凭据已失效。';
         }
     }
-    showForm(content);
+    if (localKey) {
+        try {
+            return start(content,await loadModule(localKey),{localKey,notice});
+        } catch (cause) {
+            return showForm(content,message(cause,true));
+        }
+    }
+    showForm(content,notice);
 }
 
 void init();

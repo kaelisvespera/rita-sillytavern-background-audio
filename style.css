@@ -99,7 +99,7 @@
 }
 #rita-tt-android-keepalive .rita-access button,
 #rita-tt-android-keepalive #rita-password,
-#rita-tt-android-keepalive #rita-lock {
+#rita-tt-android-keepalive .rita-device button {
     font: inherit;
     color: inherit;
     background: transparent;
@@ -198,8 +198,24 @@
     gap: 0 8px;
     font-size: .88em;
 }
-#rita-tt-android-keepalive #rita-lock {
+#rita-tt-android-keepalive .rita-device button {
     padding-inline: 4px;
     text-decoration: underline;
     text-underline-offset: .2em;
+}
+#rita-tt-android-keepalive .rita-share {
+    margin: -8px 0 16px;
+}
+#rita-tt-android-keepalive .rita-share .rita-remember {
+    margin: 0;
+}
+#rita-tt-android-keepalive #rita-sync-warning {
+    margin: 0 0 0 28px;
+    line-height: 1.5;
+}
+#rita-tt-android-keepalive .rita-sync-note {
+    margin: 0 0 8px;
+    font-size: 14px;
+    line-height: 1.55;
+    flex-basis: 100%;
 }
