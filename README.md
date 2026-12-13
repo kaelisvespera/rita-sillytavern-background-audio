@@ -2,6 +2,12 @@
 
 面向 TauriTavern 安卓和 iOS 的后台保活扩展，基于 [Rita 的 SillyTavern 扩展](https://github.com/rita090qwq/rita-sillytavern-background-audio)。
 
+## 1.8.0 更新公告
+
+新增「生成时保持亮屏」，默认关闭。在「扩展 → Rita后台保活」打开后，TT 在前台生成回复时会请求系统保持亮屏。即使关闭后台保活，也能单独使用。亮屏偏好仅保留在本机，与音频、WebRTC 和后台流式刷新分别控制。
+
+停止或结束生成、切换聊天、切到后台、关闭开关或锁定插件时，Rita 会立即释放亮屏，无需等保活的 20 秒延迟。切回前台时，只有同一轮仍在生成才恢复。系统不支持、拒绝申请或主动收回亮屏时，开关下方会说明状态。保持亮屏会增加耗电。
+
 ## 1.7.0 更新公告
 
 **只在第一台设备输入一次密码。** 另一台设备收到 TT 同步数据并完成重载后，Rita 会自动解锁。两端都需要安装并启用 Rita 1.7.0 或更新的兼容版本。
@@ -52,3 +58,5 @@ WAV 或 Web Audio 已经播放后若在后台被暂停，每次切后台最多�
 音频保活沿用原作者 Rita 的 [MIT 许可证](LICENSE)。WebRTC 参考[四端酒馆小伴侣](https://github.com/z7371982-ui/tt-background-keepalive-extension)的思路独立实现，不依赖配套 APK 或通知监听，也不改动 TT 的模型请求。后台流式刷新经小伴侣作者授权移植，已核对 TT 2.5.0 和 2.5.1 的流式刷新实现。
 
 运行时机、后台诊断和短重试参考阿瓜雲的保活脚本，由 Rita 扩展独立实现。
+
+「生成时保持亮屏」经授权参考 [ReneeF0 的 tt-mobile-perf-booster 2.1.0](https://github.com/ReneeF0/tt-mobile-perf-booster)，由 Rita 扩展独立实现，使用 TT 2.5.1 的生成状态与系统 Screen Wake Lock API。
