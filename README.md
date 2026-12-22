@@ -2,6 +2,14 @@
 
 面向 TauriTavern 安卓和 iOS 的后台保活扩展，基于 [Rita 的 SillyTavern 扩展](https://github.com/rita090qwq/rita-sillytavern-background-audio)。
 
+## 1.9.0 更新公告
+
+新增「后台生成完成提醒」，默认关闭。打开「扩展 → Rita后台保活」即可单独开启，不需要同时开启保活或亮屏。开关只记在这台设备上。
+
+回复在后台生成完成后，回到原聊天会看到一次文字提示。群聊等本轮角色都结束后再提醒。取消、切换聊天或锁定插件会清掉待显示的提示。前台完成的回复、静默任务和模拟生成不会触发提醒。
+
+TT 已开启原生生成通知，或 Rita 无法确认通知设置时，只显示回到聊天后的文字提示。确认关闭时，Rita 会尝试短响和振动。如果酒馆已经开启消息提示音，Rita 会省去短响。系统可能限制后台发声和振动，页面被挂起时提醒也可能延迟。
+
 ## 1.8.0 更新公告
 
 新增「生成时保持亮屏」，默认关闭。在「扩展 → Rita后台保活」打开后，TT 在前台生成回复时会请求系统保持亮屏。即使关闭后台保活，也能单独使用。亮屏偏好仅保留在本机，与音频、WebRTC 和后台流式刷新分别控制。
@@ -60,3 +68,5 @@ WAV 或 Web Audio 已经播放后若在后台被暂停，每次切后台最多�
 运行时机、后台诊断和短重试参考阿瓜雲的保活脚本，由 Rita 扩展独立实现。
 
 「生成时保持亮屏」经授权参考 [ReneeF0 的 tt-mobile-perf-booster 2.1.0](https://github.com/ReneeF0/tt-mobile-perf-booster)，由 Rita 扩展独立实现，使用 TT 2.5.1 的生成状态与系统 Screen Wake Lock API。
+
+「后台生成完成提醒」经授权参考 [KenTkymms 的 omnic-core-engine](https://github.com/KenTkymms/omnic-core-engine)（Copyright © 2026 KenTkymms），由 Rita 扩展独立实现生成事件核对、通知去重及资源清理。
