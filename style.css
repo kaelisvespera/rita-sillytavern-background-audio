@@ -1,41 +1,35 @@
-#rita-tt-android-keepalive .rita-pending {
-    margin-inline: auto 10px;
-    font-size: .85em;
+/* Keep the host's plain extension title. Do not add a divider under its name. */
+#rita-tt-android-keepalive > .inline-drawer > .inline-drawer-header {
+    border-block-end: 0;
 }
+#rita-tt-android-keepalive :is(.rita-pending,.rita-summary) {
+    margin-inline: auto 10px;
+    font-size: .82em;
+    font-weight: normal;
+    opacity: .8;
+}
+#rita-tt-android-keepalive .rita-summary,
 #rita-tt-android-keepalive .rita-pending[hidden],
 #rita-tt-android-keepalive .rita-access [hidden] {
     display: none;
 }
-#rita-tt-android-keepalive .rita-content {
-    --rk-panel: #f6f9f5;
-    --rk-line: #c6d6cd;
-    --rk-ink: #163a30;
-    --rk-sub: #496258;
-    --rk-field: #fff;
-    --rk-rim: #778d83;
-    --rk-btn: #176048;
-    --rk-on: #fff;
-    --rk-icon: #dcefe4;
-    --rk-error: #af322d;
-    --rk-focus: #11735c;
+#rita-tt-android-keepalive .inline-drawer-header:has(.fa-circle-chevron-down) .rita-summary:not([hidden]) {
+    display: inline;
 }
-@media (prefers-color-scheme: dark) {
-    #rita-tt-android-keepalive .rita-content {
-        --rk-panel: #192b27;
-        --rk-line: #355249;
-        --rk-ink: #eef9f2;
-        --rk-sub: #b5cec2;
-        --rk-field: #10211e;
-        --rk-rim: #789d8f;
-        --rk-btn: #9bdfbd;
-        --rk-on: #0b3026;
-        --rk-icon: #27493c;
-        --rk-error: #ffafa3;
-        --rk-focus: #9bdfbd;
-    }
+#rita-tt-android-keepalive .rita-content {
+    --rk-panel: var(--SmartThemeBlurTintColor, Canvas);
+    --rk-ink: var(--SmartThemeBodyColor, CanvasText);
+    --rk-line: color-mix(in srgb, var(--rk-ink) 16%, transparent);
+    --rk-sub: color-mix(in srgb, var(--rk-ink) 82%, var(--rk-panel));
+    --rk-field: color-mix(in srgb, var(--rk-ink) 6%, var(--rk-panel));
+    --rk-rim: color-mix(in srgb, var(--rk-ink) 33%, var(--rk-panel));
+    --rk-btn: color-mix(in srgb, var(--SmartThemeQuoteColor, var(--rk-ink)) 80%, var(--rk-ink));
+    --rk-on: var(--rk-panel);
+    --rk-icon: color-mix(in srgb, var(--rk-btn) 11%, transparent);
+    --rk-error: color-mix(in srgb, #ec5842 70%, var(--rk-ink));
+    --rk-focus: var(--rk-btn);
 }
 #rita-tt-android-keepalive .rita-access {
-    color-scheme: light dark;
     box-sizing: border-box;
     display: block;
     max-width: 28rem;
@@ -43,10 +37,12 @@
     margin: 8px auto 12px;
     padding: clamp(12px, 4vw, 20px);
     color: var(--rk-ink);
-    background: var(--rk-panel);
+    background: transparent;
     border: 1px solid var(--rk-line);
+    border-top: 0;
     border-radius: 16px;
-    font: 15px/1.55 system-ui, sans-serif;
+    font: inherit;
+    line-height: 1.55;
     text-align: left;
     overflow-wrap: anywhere;
     text-shadow: none;
@@ -73,14 +69,14 @@
 }
 #rita-tt-android-keepalive .rita-intro strong {
     color: inherit;
-    font-size: 20px;
+    font-size: 1.15em;
     line-height: 1.35;
     font-weight: 700;
 }
 #rita-tt-android-keepalive .rita-access p {
     color: var(--rk-sub);
     margin: 3px 0 0;
-    font-size: 14px;
+    font-size: .9em;
 }
 #rita-tt-android-keepalive .rita-access label[for] {
     display: block;
@@ -114,7 +110,7 @@
     display: block;
     width: 100%;
     min-width: 0;
-    font-size: 16px;
+    font-size: max(16px, 1em);
     padding: 0 0 0 12px;
     outline: none;
     cursor: text;
@@ -158,7 +154,7 @@
     gap: 9px;
     margin: 4px 0 8px;
     min-height: 48px;
-    font-size: 14px;
+    font-size: .9em;
     color: var(--rk-ink);
     align-items: center;
     cursor: pointer;
@@ -177,7 +173,7 @@
 #rita-tt-android-keepalive .rita-access .rita-unlock {
     display: block;
     width: 100%;
-    font-size: 16px;
+    font-size: max(16px, 1em);
     font-weight: 650;
     background: var(--rk-btn);
     color: var(--rk-on);
@@ -200,8 +196,10 @@
 }
 #rita-tt-android-keepalive .rita-device button {
     padding-inline: 4px;
-    text-decoration: underline;
-    text-underline-offset: .2em;
+    font-weight: 550;
+    color: var(--rk-btn);
+    text-decoration: none;
+
 }
 #rita-tt-android-keepalive .rita-share {
     margin: -8px 0 16px;
@@ -215,7 +213,13 @@
 }
 #rita-tt-android-keepalive .rita-sync-note {
     margin: 0 0 8px;
-    font-size: 14px;
+    font-size: 1em;
     line-height: 1.55;
     flex-basis: 100%;
+}
+#rita-tt-android-keepalive .rita-device #rita-lock {
+    color: var(--rk-error);
+}
+#rita-tt-android-keepalive .rita-device button:focus-visible {
+    outline: 2px solid var(--rk-focus);
 }

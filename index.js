@@ -1,5 +1,5 @@
 // Public entry point. The release contains no password or plaintext plugin module.
-const release = {"version":"1.9.1","salt":"ZMvSENjTVdpMoqCH2vP+kA==","hash":"bEd8tgnOIyYjqIs79e6xOb+xpDKXY/b17vTcS9l3kVE="};
+const release = {"version":"1.10.0","salt":"ZMvSENjTVdpMoqCH2vP+kA==","hash":"Fuq9/QaPqsHM5E4ouph4JuMLyefgy4mjkrDuoRztPE4="};
 const utf8 = new TextEncoder();
 const subtle = globalThis.crypto?.subtle;
 const panelId = 'rita-tt-android-keepalive';
@@ -141,6 +141,8 @@ function start(content, {module,wrapped}, {localKey, synced = false, notice = ''
     access.className = 'rita-device';
     access.innerHTML = '<span aria-live="polite"></span><button type="button" id="rita-lock">忘记本机并锁定</button>';
     const label = access.querySelector('span');
+    const summary = content.closest('.inline-drawer').querySelector('.rita-summary');
+    const device = { access, label, summary };
     const lock = access.querySelector('button');
     label.textContent = notice || (localKey ? '已记住本机' : '仅本次解锁');
     if (!localKey) lock.textContent = '锁定插件';
@@ -161,7 +163,8 @@ function start(content, {module,wrapped}, {localKey, synced = false, notice = ''
         hint.textContent = '开启后，拿到含凭据备份的人也能使用 Rita。';
         access.append(sync,hint);
         if (synced) showSynced();
-        else sync.addEventListener('click',async () => {
+        else sync.addEventListener('click', () => device.confirm?.(sync, '开启 TT 同步解锁？',
+            '含凭据的同步副本和备份可直接解锁 Rita。请只同步到可信设备和服务。', '开启同步', async () => {
             sync.disabled = lock.disabled = true;
             try {
                 await saveSyncKey(localKey,wrapped);
@@ -171,12 +174,20 @@ function start(content, {module,wrapped}, {localKey, synced = false, notice = ''
             } finally {
                 sync.disabled = lock.disabled = false;
             }
-        });
+        }));
     }
-    const dispose = module.default(host, unbase64(module.audio));
-    content.replaceChildren(style, host, access);
+    const dispose = module.default(host, unbase64(module.audio), device);
+    content.replaceChildren(style, host);
+    summary.hidden = false;
     content.closest('.inline-drawer').querySelector('.rita-pending').hidden = true;
-    lock.addEventListener('click', async () => {
+    lock.addEventListener('click', () => {
+        const message = '锁定后，本页的保活、亮屏和提醒都会停止。' + (synced
+            ? '本机和 TT 同步记录中的凭据将被清除。已经发出的备份和其他设备保存的本机授权仍然有效。'
+            : localKey ? '这台设备下次需要重新解锁。' : '本次解锁会失效。');
+        device.confirm?.(lock, lock.textContent + '？', message, '确认锁定', clearAndLock, true);
+    });
+
+    async function clearAndLock() {
         lock.disabled = sync.disabled = true;
         try {
             if (localKey) await deviceKey('delete');
@@ -189,10 +200,11 @@ function start(content, {module,wrapped}, {localKey, synced = false, notice = ''
         }
         dispose();
         showForm(content);
-    });
+    }
 }
 
 function showForm(content, warning = '') {
+    content.closest('.inline-drawer').querySelector('.rita-summary').hidden = true;
     content.closest('.inline-drawer').querySelector('.rita-pending').hidden = false;
     content.innerHTML = `
         <form class="rita-access" method="dialog" novalidate>
@@ -310,7 +322,7 @@ async function init() {
     panel.className = 'extension_container';
     panel.innerHTML = `<div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>Rita后台保活</b><span class="rita-pending" hidden>待解锁</span>
+            <b>Rita后台保活</b><span class="rita-summary" hidden></span><span class="rita-pending" hidden>待解锁</span>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down"></div>
         </div>
         <div class="inline-drawer-content"><div class="rita-content">正在检查本机记录…</div></div>
