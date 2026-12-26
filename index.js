@@ -1,5 +1,5 @@
 // Public entry point. The release contains no password or plaintext plugin module.
-const release = {"version":"1.10.0","salt":"ZMvSENjTVdpMoqCH2vP+kA==","hash":"Fuq9/QaPqsHM5E4ouph4JuMLyefgy4mjkrDuoRztPE4="};
+const release = {"version":"1.11.0","salt":"ZMvSENjTVdpMoqCH2vP+kA==","hash":"/m/QU2FL5CTaIdNLz1AIflpngh69niaInjgK9WLmIKU="};
 const utf8 = new TextEncoder();
 const subtle = globalThis.crypto?.subtle;
 const panelId = 'rita-tt-android-keepalive';
